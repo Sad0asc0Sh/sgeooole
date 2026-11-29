@@ -333,6 +333,7 @@
 .bg-kala-spring-gradient {
   background-color: #00c950;
   background-image: linear-gradient(to right, #9ae600, #00c950);
+  background-origin: border-box;
 }
 
 .kala-theme-spring-banner {
@@ -341,24 +342,33 @@
   color: #497d00;
 }
 
-/* «پیشنهاد لحظه‌ای» — amber-400 → orange-500 → red-600: the promotion's
+/* «پیشنهاد لحظه‌ای» — amber-600 → orange-600 → red-600: the promotion's
    identity. The product-card stripe, badges, discount pill and the
    product-detail countdown banner all paint this one class, so the two
    surfaces can never drift apart. Hex-only and sRGB (no oklab
-   interpolation), identical to legacy-grad-timed for old engines. */
+   interpolation), with background-origin: border-box so rounded bordered
+   surfaces never tile 1px at the corners. */
 .bg-kala-timed-gradient {
-  background-color: #ff6900;
-  background-image: linear-gradient(to right, #ffb900, #ff6900, #e7000b);
+  background-color: #ea580c;
+  background-image: linear-gradient(to right, #d97706, #ea580c, #dc2626);
+  background-origin: border-box;
+  color-scheme: only light;
+}
+
+.kala-timed-badge-text {
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.22);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* «نوروزی/لوکس» — champagne → pure gold → deep bronze. Deliberately kept
-   out of the amber/orange band that «پیشنهاد لحظه‌ای» owns (amber-400 →
-   orange-500 → red-600) so a scroll never confuses the two; the bronze
+   out of the amber/orange band that «پیشنهاد لحظه‌ای» owns (amber →
+   orange → red) so a scroll never confuses the two; the bronze
    tail is what makes it read as real gold. Hex-only for old engines,
    legacy-grad-gold is the matching fallback in legacy-compat. */
 .bg-kala-gold-gradient {
   background-color: #f0b100;
   background-image: linear-gradient(to right, #fff085, #f0b100 45%, #894b00);
+  background-origin: border-box;
 }
 
 /* --- LEGACY BROWSER FALLBACKS (Chrome<108, Safari<15.4, Firefox<110) ---

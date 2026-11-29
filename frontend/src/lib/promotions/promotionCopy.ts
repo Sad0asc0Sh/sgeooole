@@ -22,7 +22,7 @@ const PROMOTION_COPY_FA: Record<PromotionCopyKey, string> = {
   "promotion.section.curated.description": "فرصت خرید حرفه‌ای برای مدت محدود",
   "promotion.action.viewAll": "مشاهده همه",
   "promotion.action.viewAllOpportunities": "مشاهده همه فرصت‌ها",
-  "promotion.reason.timed.label": "زمان‌دار",
+  "promotion.reason.timed.label": "پیشنهاد لحظه‌ای",
   "promotion.reason.curated.label": "منتخب",
   "promotion.reason.limitedStock.label": "موجودی محدود",
   "promotion.reason.campaign.label": "کمپین فعال",

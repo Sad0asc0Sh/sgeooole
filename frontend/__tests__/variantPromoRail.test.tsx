@@ -76,6 +76,30 @@ describe("ریل‌های صفحه اصلی با محصول متغیر جزئی"
     expect(screen.getByText("تخفیف روی چند مدل")).toBeInTheDocument();
   });
 
+  test("ریل لحظه‌ای: نشان «پیشنهاد لحظه‌ای» بدون برچسب آبی کمپین و با پس‌زمینه‌ی بدون کادر رندر می‌شود", () => {
+    jest.mocked(useFlashDeals).mockReturnValue({
+      flashDeals: [
+        variableProduct({
+          isFlashDeal: true,
+          flashDealEndTime: future,
+          campaignLabel: "کمپین آبی تستی",
+        }),
+      ],
+      isLoading: false,
+      isValidating: false,
+      error: undefined,
+      refresh: jest.fn(),
+    } as any);
+
+    render(<FlashOfferRail />);
+
+    const timedBadge = screen.getByText("پیشنهاد لحظه‌ای");
+    expect(timedBadge).toBeInTheDocument();
+    expect(timedBadge).toHaveClass("bg-kala-timed-gradient", "border-0", "text-white");
+    expect(screen.queryByText("زمان‌دار")).not.toBeInTheDocument();
+    expect(screen.queryByText("کمپین آبی تستی")).not.toBeInTheDocument();
+  });
+
   test("ریل لحظه‌ای: محصولی که همه‌ی مدل‌هایش مستثنی است حذف می‌شود", () => {
     jest.mocked(useFlashDeals).mockReturnValue({
       flashDeals: [

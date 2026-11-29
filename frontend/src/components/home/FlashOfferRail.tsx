@@ -102,8 +102,6 @@ function FlashOfferRail({ initialProducts, initialNow }: { initialProducts?: Pro
                         <PromotionBadge label={getPromotionCopy("promotion.reason.timed.label")} tone="timed" />
                         {isLowStock ? (
                           <PromotionBadge label={getPromotionCopy("promotion.reason.limitedStock.label")} tone="limited" />
-                        ) : product.campaignLabel ? (
-                          <PromotionBadge label={product.campaignLabel} tone="campaign" />
                         ) : null}
                       </div>
                     </div>
