@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs'
+import { cpus, totalmem } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -52,8 +53,10 @@ if (!existsSync(viteBin)) {
   process.exit(1)
 }
 
-// Defaults to 1536MB for small VPS builds; override with ADMIN_BUILD_MEMORY_MB when needed.
-const DEFAULT_ADMIN_BUILD_MEMORY_MB = '1536'
+// Use a tighter heap cap on <= 2.5GB VPS hosts so V8 collects before hitting swap;
+// override with ADMIN_BUILD_MEMORY_MB or NODE_OPTIONS when needed.
+const totalMemoryMb = Math.round(totalmem() / (1024 * 1024))
+const DEFAULT_ADMIN_BUILD_MEMORY_MB = totalMemoryMb <= 2560 ? '1024' : '1536'
 const requestedHeapMb = process.env.ADMIN_BUILD_MEMORY_MB || DEFAULT_ADMIN_BUILD_MEMORY_MB
 const currentNodeOptions = process.env.NODE_OPTIONS || ''
 const hasHeapLimit = /--max-old-space-size(=|\s+)\d+/.test(currentNodeOptions)
@@ -61,11 +64,16 @@ const nodeOptions = hasHeapLimit
   ? currentNodeOptions
   : `${currentNodeOptions} --max-old-space-size=${requestedHeapMb}`.trim()
 
+// Keep the Go-based esbuild service compact on constrained VPS instances.
+const esbuildThreads = String(Math.min(Math.max(cpus().length, 1), 2))
+
 const result = spawnSync(process.execPath, [viteBin, 'build'], {
   cwd: projectRoot,
   env: {
     ...process.env,
     NODE_OPTIONS: nodeOptions,
+    GOGC: process.env.GOGC || '50',
+    GOMAXPROCS: process.env.GOMAXPROCS || esbuildThreads,
   },
   stdio: 'inherit',
 })
