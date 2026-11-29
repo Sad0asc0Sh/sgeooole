@@ -189,6 +189,20 @@ const getVendorChunk = (id) => {
 
 const maxRenderChunkConcurrency = Math.min(Math.max(cpus().length, 1), 2)
 
+const normalizeAllowedHost = (value) =>
+  value
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/.*$/, '')
+    .replace(/:\d+$/, '')
+
+const DEFAULT_ALLOWED_HOSTS = ['admin.ekgkala.ir', 'ekgkala.ir', 'www.ekgkala.ir']
+const extraAllowedHosts = (process.env.VITE_ALLOWED_HOSTS || process.env.ADMIN_ALLOWED_HOSTS || '')
+  .split(',')
+  .map(normalizeAllowedHost)
+  .filter(Boolean)
+const allowedHosts = [...new Set([...DEFAULT_ALLOWED_HOSTS, ...extraAllowedHosts])]
+
 export default defineConfig(({ command }) => ({
   plugins: [
     react(),
@@ -215,6 +229,12 @@ export default defineConfig(({ command }) => ({
   server: {
     port: 3001,
     host: '0.0.0.0',
+    allowedHosts,
+  },
+  preview: {
+    port: 3001,
+    host: '0.0.0.0',
+    allowedHosts,
   },
   build: {
     // Avoid keeping gzip/brotli size calculations in memory on small VPS builds.
