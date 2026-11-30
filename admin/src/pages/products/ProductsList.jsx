@@ -210,6 +210,7 @@ const buildCsvChunks = (rows, headers, maxChunkBytes = CSV_CHUNK_MAX_BYTES) => {
 function ProductsList({ mode }) {
  const { can } = useCan()
  const searchDebounceRef = useRef(null)
+ const dynamicDebounceTimersRef = useRef({})
   const scrollContainerRef = useRef(null)
 
   const canCreate = can(PERMISSIONS.PRODUCT_CREATE)
@@ -236,6 +237,7 @@ function ProductsList({ mode }) {
     total: 0,
   })
   const [dynamicFilters, setDynamicFilters] = useState({})
+  const [dynamicInputValues, setDynamicInputValues] = useState({})
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [importUpdateMode, setImportUpdateMode] = useState(false)
@@ -248,6 +250,73 @@ function ProductsList({ mode }) {
   const categories = useCategoryStore((state) => state.categoriesFlat)
   const categoriesLoading = useCategoryStore((state) => state.loading)
   const fetchCategoriesTree = useCategoryStore((state) => state.fetchCategoriesTree)
+
+  const clearAllDynamicTimers = () => {
+    Object.values(dynamicDebounceTimersRef.current).forEach((timerId) => clearTimeout(timerId))
+    dynamicDebounceTimersRef.current = {}
+  }
+
+  const resetDynamicFilters = () => {
+    clearAllDynamicTimers()
+    setDynamicFilters({})
+    setDynamicInputValues({})
+  }
+
+  const handleDynamicSelectChange = (propName, value) => {
+    setDynamicFilters((prev) => {
+      const next = { ...prev }
+      if (value === undefined || value === null || value === '') {
+        delete next[propName]
+      } else {
+        next[propName] = value
+      }
+      return next
+    })
+  }
+
+  const commitDynamicInput = (propName, rawValue) => {
+    if (dynamicDebounceTimersRef.current[propName]) {
+      clearTimeout(dynamicDebounceTimersRef.current[propName])
+      delete dynamicDebounceTimersRef.current[propName]
+    }
+    const normalized = String(rawValue ?? '').trim()
+    setDynamicFilters((prev) => {
+      const hadKey = Object.prototype.hasOwnProperty.call(prev, propName)
+      if (!normalized) {
+        if (!hadKey) return prev
+        const next = { ...prev }
+        delete next[propName]
+        return next
+      }
+      if (prev[propName] === normalized) return prev
+      return { ...prev, [propName]: normalized }
+    })
+  }
+
+  const handleDynamicInputChange = (propName, value) => {
+    setDynamicInputValues((prev) => ({ ...prev, [propName]: value }))
+    if (dynamicDebounceTimersRef.current[propName]) {
+      clearTimeout(dynamicDebounceTimersRef.current[propName])
+    }
+    dynamicDebounceTimersRef.current[propName] = setTimeout(() => {
+      commitDynamicInput(propName, value)
+    }, 400)
+  }
+
+  const filterableProperties = useMemo(() => {
+    if (!filters.category || !Array.isArray(categories)) return []
+    const selectedCategory = categories.find((c) => c._id === filters.category)
+    if (!Array.isArray(selectedCategory?.properties)) return []
+    return selectedCategory.properties.filter(
+      (prop) => prop && prop.isFilterable && typeof prop.name === 'string' && prop.name.trim() !== '',
+    )
+  }, [categories, filters.category])
+
+  useEffect(() => {
+    return () => {
+      clearAllDynamicTimers()
+    }
+  }, [])
 
   useEffect(() => {
     if (!categories || categories.length === 0) {
@@ -262,11 +331,11 @@ function ProductsList({ mode }) {
   }, [fetchCategoriesTree])
 
   useEffect(() => {
-    if (!filters.category) return
+    if (!filters.category || !Array.isArray(categories) || categories.length === 0) return
     const stillExists = categories.some((c) => c._id === filters.category)
     if (!stillExists) {
       setFilters((prev) => ({ ...prev, category: null }))
-      setDynamicFilters({})
+      resetDynamicFilters()
     }
   }, [categories, filters.category])
 
@@ -286,8 +355,10 @@ function ProductsList({ mode }) {
 
       // Add Dynamic Filters
       Object.keys(dynamicFilters).forEach((key) => {
-        if (dynamicFilters[key]) {
-          params.append(`properties[${key}]`, dynamicFilters[key])
+        const value = dynamicFilters[key]
+        const normalizedValue = typeof value === 'string' ? value.trim() : value
+        if (normalizedValue !== undefined && normalizedValue !== null && normalizedValue !== '') {
+          params.append(`properties[${key}]`, String(normalizedValue))
         }
       })
 
@@ -1127,7 +1198,7 @@ function ProductsList({ mode }) {
           value={filters.category || undefined}
           onChange={(value) => {
             setFilters((prev) => ({ ...prev, category: value || null }))
-            setDynamicFilters({})
+            resetDynamicFilters()
           }}
           onDropdownVisibleChange={(open) => {
             if (open) fetchCategoriesTree()
@@ -1197,58 +1268,49 @@ function ProductsList({ mode }) {
         </Select>
 
         {/* Dynamic Filters based on Category */}
-        {filters.category && (() => {
-          const selectedCategory = categories.find(c => c._id === filters.category)
-          if (!selectedCategory || !selectedCategory.properties) return null
+        {filterableProperties.map((prop, index) => {
+          const propKey = prop._id || `${prop.name}-${index}`
+          const placeholder = prop.unit ? `${prop.name} (${prop.unit})` : prop.name
+          const uniqueOptions = []
+          if (prop.type === 'select' && Array.isArray(prop.options)) {
+            const seenOptions = new Set()
+            for (const opt of prop.options) {
+              if (opt === null || opt === undefined) continue
+              const optStr = String(opt)
+              if (!optStr.trim() || seenOptions.has(optStr)) continue
+              seenOptions.add(optStr)
+              uniqueOptions.push(optStr)
+            }
+          }
 
-          return selectedCategory.properties
-            .filter(p => p.isFilterable)
-            .map(prop => (
+          if (prop.type === 'select' && uniqueOptions.length > 0) {
+            return (
               <Select
-                key={prop.name}
-                placeholder={prop.name}
+                key={propKey}
+                placeholder={placeholder}
                 style={{ width: 150, maxWidth: '100%' }}
                 allowClear
-                onChange={(value) =>
-                  setDynamicFilters(prev => ({ ...prev, [prop.name]: value }))
-                }
-                value={dynamicFilters[prop.name]}
-              >
-                {prop.type === 'select' && prop.options ? (
-                  prop.options.map(opt => (
-                    <Select.Option key={opt} value={opt}>{opt}</Select.Option>
-                  ))
-                ) : (
-                  // For text/number, we might need a different input, but Select with search/create is often used for consistency or just simple options if available.
-                  // If type is not select, we can render Input, but wrapper expects Select for style consistency.
-                  // Let's use Input for non-select types?
-                  // Providing basic Input or simple Select behavior.
-                  // Note: simple Select is better for enumerated attributes, Input is better for arbitrary ones.
-                  // Given the code in CategoriesPage, options are only for 'select'.
-                  // Let's use Input for others or just support Select for now if the user primarily uses Select.
-                  // Actually, let's use Input if not select.
-                  null
-                )}
-                {/* Fallback for non-select types if we want to support them later */}
-              </Select>
-            ).concat(
-              // Handle non-select inputs separately to avoid nesting issues or just map everything
-              selectedCategory.properties
-                .filter(p => p.isFilterable && p.type !== 'select')
-                .map(prop => (
-                  <Input
-                    key={prop.name}
-                    placeholder={prop.name}
-                    style={{ width: 150, maxWidth: '100%' }}
-                    allowClear
-                    onChange={(e) =>
-                      setDynamicFilters(prev => ({ ...prev, [prop.name]: e.target.value }))
-                    }
-                    value={dynamicFilters[prop.name] || ''}
-                  />
-                ))
-            ))
-        })()}
+                showSearch
+                optionFilterProp="label"
+                onChange={(value) => handleDynamicSelectChange(prop.name, value)}
+                value={dynamicFilters[prop.name] ?? undefined}
+                options={uniqueOptions.map((opt) => ({ value: opt, label: opt }))}
+              />
+            )
+          }
+
+          return (
+            <Input
+              key={propKey}
+              placeholder={placeholder}
+              style={{ width: 150, maxWidth: '100%' }}
+              allowClear
+              onChange={(e) => handleDynamicInputChange(prop.name, e.target.value)}
+              onPressEnter={(e) => commitDynamicInput(prop.name, e.currentTarget.value)}
+              value={dynamicInputValues[prop.name] ?? ''}
+            />
+          )
+        })}
       </div>
 
       {rowSelection && (
