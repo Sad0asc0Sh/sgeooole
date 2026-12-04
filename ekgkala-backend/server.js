@@ -177,6 +177,16 @@ const torobLimiter = rateLimit({
   message: { error: 'too many torob requests' },
 })
 
+// Emalls crawler traffic (product feed) has its own limiter too.
+const emallsLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: rateLimitKey,
+  message: { success: false, error: 'too many emalls requests' },
+})
+
 // General API limiter
 // SECURITY: user-agent bypass removed - it's forgeable
 const limiter = rateLimit({
@@ -187,7 +197,7 @@ const limiter = rateLimit({
   keyGenerator: rateLimitKey,
   skip: (req) => {
     // Skip for product endpoints (already handled by productLimiter)
-    if (req.path.startsWith('/products') || req.path.startsWith('/torob')) return true;
+    if (req.path.startsWith('/products') || req.path.startsWith('/torob') || req.path.startsWith('/emalls')) return true;
     return false;
   },
   message: { success: false, message: 'تعداد درخواست‌های شما بیش از حد مجاز است، لطفاً ۱۵ دقیقه دیگر تلاش کنید.' },
@@ -503,6 +513,11 @@ app.use('/api', bestsellersRoutes)
 const { torobAuth } = require('./middleware/torobAuth')
 const torobRoutes = require('./routes/torob')
 app.use('/api/torob', torobLimiter, torobAuth, torobRoutes)
+
+// Emalls product feed Routes (GET/POST /api/emalls/list?page=1&item_per_page=50)
+const { emallsAuth } = require('./middleware/emallsAuth')
+const emallsRoutes = require('./routes/emalls')
+app.use('/api/emalls', emallsLimiter, emallsAuth, emallsRoutes)
 
 // Products Routes
 // SECURITY: checkProductAccess blocks non-admin access to admin-only filters

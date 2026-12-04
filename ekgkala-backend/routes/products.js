@@ -24,6 +24,7 @@ const { ROLES } = require('../config/rbac')
 const { sanitizeHtmlContent, sanitizeCsvCell } = require('../utils/htmlSanitizer')
 const { upload, uploadToParsPack, deleteFromParsPack } = require('../middleware/upload')
 const { cacheMiddleware, clearCacheByKey, clearCacheByPrefix, CACHE_TTL } = require('../middleware/cache')
+const { invalidateEmallsFeed } = require('../jobs/emallsFeedCache')
 const { authorizePricingSync } = require('../utils/pricingSyncAuth')
 
 const isProductAdmin = (req) => {
@@ -891,6 +892,7 @@ router.put(
 
         clearCacheByPrefix('/api/products')
         clearCacheByPrefix('/api/v1/admin/products')
+        invalidateEmallsFeed()
 
         return res.json({
           success: true,
@@ -939,6 +941,7 @@ router.put(
 
       clearCacheByPrefix('/api/products')
       clearCacheByPrefix('/api/v1/admin/products')
+      invalidateEmallsFeed()
 
       res.json({
         success: true,
@@ -979,6 +982,7 @@ router.put(
 
         clearCacheByPrefix('/api/products')
         clearCacheByPrefix('/api/v1/admin/products')
+        invalidateEmallsFeed()
 
         return res.json({
           success: true,
@@ -1024,6 +1028,7 @@ router.put(
 
       clearCacheByPrefix('/api/products')
       clearCacheByPrefix('/api/v1/admin/products')
+      invalidateEmallsFeed()
 
       res.json({
         success: true,
@@ -1297,6 +1302,7 @@ router.post(
         images,
         isFeatured,
         isActive,
+        excludeFromEmalls,
         properties,
         specifications,
         compareAtPrice,
@@ -1325,6 +1331,7 @@ router.post(
         images: images || [],
         isFeatured: isFeatured || false,
         isActive: isActive !== undefined ? isActive : true,
+        excludeFromEmalls: excludeFromEmalls === true,
         properties: properties || [],
         specifications: specifications || {},
       }
@@ -1401,6 +1408,7 @@ router.post(
 
       clearCacheByPrefix('/api/products')
       clearCacheByPrefix('/api/v1/admin/products')
+      invalidateEmallsFeed()
 
       res.status(201).json({
         success: true,
@@ -1455,6 +1463,7 @@ router.put(
         'specifications',
         'isActive',
         'excludeFromTorob',
+        'excludeFromEmalls',
         'guarantee',
         'isFlashDeal',
         'flashDealEndTime',
@@ -1776,6 +1785,7 @@ router.put(
       // This clears: /api/products, /api/products?..., /api/products/:id, /api/products/:slug
       clearCacheByPrefix('/api/products')
       clearCacheByPrefix('/api/v1/admin/products')
+      invalidateEmallsFeed()
 
       res.json({
         success: true,
@@ -1825,6 +1835,7 @@ router.post(
       clearCacheByKey(`/api/products/${req.params.id}`)
       clearCacheByPrefix('/api/products')
       clearCacheByPrefix('/api/v1/admin/products')
+      invalidateEmallsFeed()
 
       res.json({
         success: true,
@@ -1906,6 +1917,7 @@ router.delete(
       clearCacheByKey(`/api/products/${id}`)
       clearCacheByPrefix('/api/products')
       clearCacheByPrefix('/api/v1/admin/products')
+      invalidateEmallsFeed()
 
       res.json({
         success: true,
@@ -1959,6 +1971,7 @@ router.post(
 
       clearCacheByPrefix('/api/products')
       clearCacheByPrefix('/api/v1/admin/products')
+      invalidateEmallsFeed()
 
       const statusText = isActive ? 'فعال' : 'غیرفعال'
       res.json({
@@ -2022,6 +2035,7 @@ router.post(
       // Clear caches
       clearCacheByPrefix('/api/products')
       clearCacheByPrefix('/api/v1/admin/products')
+      invalidateEmallsFeed()
 
       res.json({
         success: true,
@@ -2076,6 +2090,7 @@ router.delete(
       clearCacheByKey(`/api/products/${req.params.id}`)
       clearCacheByPrefix('/api/products')
       clearCacheByPrefix('/api/v1/admin/products')
+      invalidateEmallsFeed()
 
       res.json({
         success: true,
@@ -2153,6 +2168,7 @@ router.put(
       clearCacheByKey(`/api/products/${req.params.id}`)
       clearCacheByPrefix('/api/products')
       clearCacheByPrefix('/api/v1/admin/products')
+      invalidateEmallsFeed()
 
       res.json({
         success: true,
@@ -2799,6 +2815,7 @@ const handleProductImport = async (req, res) => {
 
       clearCacheByPrefix('/api/products')
       clearCacheByPrefix('/api/v1/admin/products')
+      invalidateEmallsFeed()
       safeUnlink(filePath)
 
       const durationSeconds = Math.round((Date.now() - startedAt) / 1000)
@@ -2920,6 +2937,7 @@ const handleProductImport = async (req, res) => {
 
     clearCacheByPrefix('/api/products')
     clearCacheByPrefix('/api/v1/admin/products')
+    invalidateEmallsFeed()
     safeUnlink(filePath)
 
     const durationSeconds = Math.round((Date.now() - startedAt) / 1000)
@@ -3203,6 +3221,7 @@ router.post('/pricing-sync', async (req, res) => {
 
     clearCacheByPrefix('/api/products')
     clearCacheByPrefix('/api/v1/admin/products')
+    invalidateEmallsFeed()
     clearCacheByPrefix('/api/sales')
     if (body.rebuildTorobFeed !== false) {
       try {
@@ -3211,13 +3230,21 @@ router.post('/pricing-sync', async (req, res) => {
         console.warn('Warning rebuilding Torob feed after pricing-sync:', feedErr.message)
       }
     }
+    if (body.rebuildEmallsFeed !== false) {
+      try {
+        const { rebuildEmallsFeed } = require('../jobs/emallsFeedCache')
+        await rebuildEmallsFeed()
+      } catch (feedErr) {
+        console.warn('Warning rebuilding Emalls feed after pricing-sync:', feedErr.message)
+      }
+    }
 
     const effective = await computeEffective(updated)
     const effectiveMismatch = isEffectiveMismatch(effective)
 
     return res.json({
       success: true,
-      message: 'قیمت محصول و سیستم تخفیف با رعایت خط قرمز تامین همکار بروزرسانی شد و فید ترب همگام‌سازی گردید',
+      message: 'قیمت محصول و سیستم تخفیف با رعایت خط قرمز تامین همکار بروزرسانی شد و فیدهای ترب و ایمالز همگام‌سازی شدند',
       data: {
         _id: updated._id,
         sku: updated.sku,

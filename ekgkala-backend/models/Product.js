@@ -293,6 +293,12 @@ const ProductSchema = new mongoose.Schema(
       default: false,
     },
 
+    // Emalls feed controls (independent from Torob).
+    excludeFromEmalls: {
+      type: Boolean,
+      default: false,
+    },
+
     guarantee: {
       type: String,
       trim: true,
